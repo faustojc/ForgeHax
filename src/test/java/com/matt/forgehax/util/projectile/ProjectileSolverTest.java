@@ -73,6 +73,18 @@ public class ProjectileSolverTest {
   }
 
   @Test
+  public void crossbowShotLandsAtItsFixedSpeed() {
+    // CrossbowItem#getShootingPower: an arrow leaves at 3.15 whatever the charge
+    assertTrue(Projectile.CROSSBOW.getForce(0) == 3.15D);
+    Vec3 target = new Vec3(40.0D, 70.0D, -15.0D);
+    Projectile.LaunchSolution solution =
+        Projectile.CROSSBOW.solveLaunch(SHOOT_POS, target, 3.15D, Vec3.ZERO);
+    assertNotNull(solution);
+    double miss = closestApproach(solution.getAngle(), 3.15D, Vec3.ZERO, target, 200);
+    assertTrue("missed by " + miss, miss < 0.05D);
+  }
+
+  @Test
   public void solvedShotLandsOnALevelTarget() {
     assertLandsOn(new Vec3(30.0D, 65.0D, 12.0D), Vec3.ZERO);
   }

@@ -10,6 +10,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -96,6 +97,46 @@ public enum Projectile implements IProjectile {
     @Override
     public double getMinForce() {
       return 0.15D;
+    }
+
+    @Override
+    public double getGravity() {
+      return 0.05D;
+    }
+
+    @Override
+    public double getWaterDrag() {
+      return 0.6D;
+    }
+
+    @Override
+    public double getProjectileSize() {
+      return 0.5D;
+    }
+  },
+  /**
+   * CrossbowItem#getShootingPower, an arrow at a fixed 3.15 no matter how it was charged. It is
+   * shot with Projectile#shoot, so unlike the bow it picks up none of the shooter's motion.
+   */
+  CROSSBOW() {
+    @Override
+    public Item getItem() {
+      return Items.CROSSBOW;
+    }
+
+    @Override
+    public double getForce(int charge) {
+      return 3.15D;
+    }
+
+    @Override
+    public double getMaxForce() {
+      return 3.15D;
+    }
+
+    @Override
+    public double getMinForce() {
+      return 3.15D;
     }
 
     @Override
@@ -213,6 +254,9 @@ public enum Projectile implements IProjectile {
     if (item instanceof BowItem) {
       return BOW;
     }
+    if (item instanceof CrossbowItem) {
+      return CROSSBOW;
+    }
     if (item != null) {
       for (Projectile p : values()) {
         if (p.getItem() != null && p.getItem().equals(item)) {
@@ -224,7 +268,16 @@ public enum Projectile implements IProjectile {
   }
 
   public static Projectile getProjectileByItemStack(ItemStack item) {
-    return item == null ? NULL : getProjectileByItem(item.getItem());
+    if (item == null) {
+      return NULL;
+    }
+    // ponytail: a loaded firework flies straight under its own thrust, nothing like an arrow, so
+    // it is left unaimed rather than aimed with an arrow's arc. Model rocket flight if wanted.
+    if (item.getItem() instanceof CrossbowItem
+        && CrossbowItem.containsChargedProjectile(item, Items.FIREWORK_ROCKET)) {
+      return NULL;
+    }
+    return getProjectileByItem(item.getItem());
   }
 
   // ####################################################################################################

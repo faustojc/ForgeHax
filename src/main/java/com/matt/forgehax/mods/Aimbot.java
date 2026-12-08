@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.renderer.item.ItemPropertyFunction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -244,9 +245,17 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
    * follow the item actually being drawn or thrown.
    */
   private boolean isAttacking(LocalPlayer player, boolean useProjectile) {
-    return useProjectile
-        ? player.isUsingItem() || Bindings.use.isPressed()
-        : Bindings.attack.isPressed();
+    if (!useProjectile) {
+      return Bindings.attack.isPressed();
+    }
+    // A loaded crossbow fires on the click itself, and the use packet goes out before this tick's
+    // rotation does, so the server shoots along whatever was sent last tick. Keep it aimed the
+    // whole time it is loaded, otherwise the first shot always flies unaimed.
+    return player.isUsingItem() || Bindings.use.isPressed() || isLoadedCrossbow(getProjectileStack());
+  }
+
+  private static boolean isLoadedCrossbow(ItemStack stack) {
+    return stack.getItem() instanceof CrossbowItem && CrossbowItem.isCharged(stack);
   }
 
   private void forgetTarget() {
@@ -261,21 +270,28 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
    * The item being drawn decides, whichever hand it is in. Before that, main hand first like
    * vanilla's use order.
    */
-  private Projectile getHeldProjectile() {
+  private ItemStack getProjectileStack() {
     final LocalPlayer player = getLocalPlayer();
     if (player.isUsingItem()) {
-      return Projectile.getProjectileByItemStack(player.getUseItem());
+      return player.getUseItem();
     }
-    Projectile main = Projectile.getProjectileByItemStack(player.getMainHandItem());
-    return main.isNull() ? Projectile.getProjectileByItemStack(player.getOffhandItem()) : main;
+    ItemStack main = player.getMainHandItem();
+    return Projectile.getProjectileByItemStack(main).isNull() ? player.getOffhandItem() : main;
+  }
+
+  private Projectile getHeldProjectile() {
+    return Projectile.getProjectileByItemStack(getProjectileStack());
   }
 
   /**
-   * A bow fires at full force only once fully drawn, throwables are always ready. The bow's
-   * "pull" model property is used when it has one, since modded bows register it to match their
-   * draw time; without one this falls back to the vanilla 20 tick draw.
+   * A bow fires at full force only once fully drawn, a crossbow once loaded, throwables are always
+   * ready. The bow's "pull" model property is used when it has one, since modded bows register it
+   * to match their draw time; without one this falls back to the vanilla 20 tick draw.
    */
   private boolean isFullyCharged(LocalPlayer player, Projectile projectile) {
+    if (projectile == Projectile.CROSSBOW) {
+      return isLoadedCrossbow(getProjectileStack());
+    }
     if (projectile != Projectile.BOW) {
       return true;
     }
@@ -329,7 +345,7 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
       final LocalPlayer player = getLocalPlayer();
       Projectile projectile = getHeldProjectile();
       Vec3 shootPos = Projectile.getEntityShootPos(player);
-      Vec3 inherited = getInheritedMotion();
+      Vec3 inherited = getInheritedMotion(projectile);
       double force = getForce(projectile);
 
       Projectile.LaunchSolution solution =
@@ -343,9 +359,13 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
 
   /**
    * Velocity the projectile picks up from the player, see EntityArrow#shoot(Entity, ...). It is
-   * added on top of the aimed velocity, so the aim has to be bent to cancel it out.
+   * added on top of the aimed velocity, so the aim has to be bent to cancel it out. Crossbows
+   * shoot with Projectile#shoot, which adds none.
    */
-  private Vec3 getInheritedMotion() {
+  private Vec3 getInheritedMotion(Projectile projectile) {
+    if (projectile == Projectile.CROSSBOW) {
+      return Vec3.ZERO;
+    }
     LocalPlayer player = getLocalPlayer();
     Vec3 motion = player.getDeltaMovement();
     return new Vec3(motion.x, player.onGround() ? 0.D : motion.y, motion.z);
@@ -418,7 +438,7 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
   private void aimProjectile(
       RotationState.Local state, LocalPlayer player, Projectile projectile, Entity tar) {
     final Vec3 shootPos = Projectile.getEntityShootPos(player);
-    final Vec3 inherited = getInheritedMotion();
+    final Vec3 inherited = getInheritedMotion(projectile);
     final double force = getForce(projectile);
 
     Projectile.LaunchSolution solution = solveWithLead(projectile, shootPos, inherited, force, tar);
