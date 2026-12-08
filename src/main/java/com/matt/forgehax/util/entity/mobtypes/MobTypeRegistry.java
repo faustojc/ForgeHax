@@ -21,6 +21,7 @@ public class MobTypeRegistry {
     register(new EndermanMob());
     register(new PigZombieMob());
     register(new WolfMob());
+    register(new LycanitesMob());
   }
 
   public static void register(MobType type) {
