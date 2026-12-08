@@ -17,7 +17,8 @@
     "accessor.BlockItemInvoker",
     "accessor.DisconnectedScreenAccessor",
     "accessor.MinecraftAccessor",
-    "accessor.OptionInstanceAccessor"
+    "accessor.OptionInstanceAccessor",
+    "accessor.ServerboundMovePlayerPacketAccessor"
   ],
   "mixins": []
 }

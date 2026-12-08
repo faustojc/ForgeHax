@@ -62,7 +62,7 @@ during the port. Prefix shell commands with `rtk` when it is installed (see your
 Mixins currently in place (`forgehax.mixins.json`): `MixinMinecraft`, `MixinLocalPlayer`,
 `MixinMultiPlayerGameMode`, `MixinConnection`, `MixinBlockCollisions`, `MixinEntity`,
 plus the `accessor/` interfaces for `Minecraft`, `OptionInstance`,
-`DisconnectedScreen` and `BlockItem`. That is deliberately narrower than the old patch set:
+`DisconnectedScreen`, `BlockItem` and `ServerboundMovePlayerPacket`. That is deliberately narrower than the old patch set:
 a hook whose only listeners live in an excluded module is not worth a live injection. Write
 the mixin when the module comes back — `asm/patches/**` still holds the 1.12.2 original, and
 `ForgeHaxHooks` already has the ported hook method waiting.

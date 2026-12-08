@@ -1,20 +1,33 @@
 package com.matt.forgehax.mods;
 
 import com.matt.forgehax.asm.events.PacketEvent;
+import com.matt.forgehax.mixin.accessor.ServerboundMovePlayerPacketAccessor;
 import com.matt.forgehax.util.PacketHelper;
 import com.matt.forgehax.util.mod.Category;
 import com.matt.forgehax.util.mod.ToggleMod;
 import com.matt.forgehax.util.mod.loader.RegisterMod;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import static com.matt.forgehax.Helper.getLocalPlayer;
-import static com.matt.forgehax.Helper.getNetworkManager;
 
+/**
+ * The server keeps its own fall distance: every movement packet ends in
+ * ServerPlayer#doCheckFallDamage(dy, packet.isOnGround()), which adds the drop while the packet
+ * says airborne and deals the total the first time one says grounded. So claim grounded on every
+ * packet of the fall and the server never accumulates anything to deal. (The 1.12.2 trick of a
+ * fake +1337 hop on landing doesn't help here: that hop itself claims grounded and takes the
+ * damage.)
+ */
 @RegisterMod
 public class NoFallMod extends ToggleMod {
 
-  private float lastFallDistance = 0;
+  /**
+   * Below the 3 block safe fall, so whatever the server added before the first spoofed packet
+   * still deals nothing
+   */
+  private static final float SPOOF_FALL_DISTANCE = 2.F;
 
   public NoFallMod() {
     super(Category.PLAYER, "NoFall", false, "Prevents fall damage from being taken");
@@ -22,37 +35,14 @@ public class NoFallMod extends ToggleMod {
 
   @SubscribeEvent
   public void onPacketSend(PacketEvent.Outgoing.Pre event) {
-    if (event.getPacket() instanceof ServerboundMovePlayerPacket
-        && !(event.getPacket() instanceof ServerboundMovePlayerPacket.Rot)
-        && !PacketHelper.isIgnored(event.getPacket())) {
-      ServerboundMovePlayerPacket packetPlayer = (ServerboundMovePlayerPacket) event.getPacket();
-      if (packetPlayer.isOnGround() && lastFallDistance >= 4) {
-        ServerboundMovePlayerPacket packet =
-            new ServerboundMovePlayerPacket.PosRot(
-                packetPlayer.getX(0),
-                1337 + packetPlayer.getY(0),
-                packetPlayer.getZ(0),
-                packetPlayer.getYRot(0),
-                packetPlayer.getXRot(0),
-                true
-            );
-        ServerboundMovePlayerPacket reposition =
-            new ServerboundMovePlayerPacket.PosRot(
-                packetPlayer.getX(0),
-                packetPlayer.getY(0),
-                packetPlayer.getZ(0),
-                packetPlayer.getYRot(0),
-                packetPlayer.getXRot(0),
-                true
-            );
-        PacketHelper.ignore(packet);
-        PacketHelper.ignore(reposition);
-        getNetworkManager().send(packet);
-        getNetworkManager().send(reposition);
-        lastFallDistance = 0;
-      } else {
-        lastFallDistance = getLocalPlayer().fallDistance;
-      }
+    if (!(event.getPacket() instanceof ServerboundMovePlayerPacket)
+        || PacketHelper.isIgnored(event.getPacket())) {
+      return;
+    }
+    LocalPlayer player = getLocalPlayer();
+    // grounded stops elytra flight server side
+    if (player != null && player.fallDistance > SPOOF_FALL_DISTANCE && !player.isFallFlying()) {
+      ((ServerboundMovePlayerPacketAccessor) event.getPacket()).setOnGround(true);
     }
   }
 }
