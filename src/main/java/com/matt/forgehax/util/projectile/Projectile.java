@@ -9,6 +9,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -206,6 +207,12 @@ public enum Projectile implements IProjectile {
   }
 
   public static Projectile getProjectileByItem(Item item) {
+    // modded bows subclass BowItem and fire an AbstractArrow the same way.
+    // ponytail: they are solved with vanilla draw speed and arrow velocity, read each bow's own
+    // values if one turns out to fire noticeably faster or slower.
+    if (item instanceof BowItem) {
+      return BOW;
+    }
     if (item != null) {
       for (Projectile p : values()) {
         if (p.getItem() != null && p.getItem().equals(item)) {
