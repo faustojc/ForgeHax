@@ -2,6 +2,7 @@ package com.matt.forgehax.mods;
 
 import com.matt.forgehax.asm.events.PacketEvent;
 import com.matt.forgehax.asm.events.PlayerAttackEntityEvent;
+import com.matt.forgehax.util.PacketHelper;
 import com.matt.forgehax.util.mod.Category;
 import com.matt.forgehax.util.mod.ToggleMod;
 import com.matt.forgehax.util.mod.loader.RegisterMod;
@@ -35,7 +36,6 @@ public class Criticals extends ToggleMod {
     if (player == null
         || networkManager == null
         || event.getAttacker() != player
-        || !player.onGround()
         || player.isInWater()
         || player.isInLava()
         || player.onClimbable()
@@ -50,14 +50,24 @@ public class Criticals extends ToggleMod {
       restoreSprinting = true;
     }
 
-    networkManager.send(
-        new ServerboundMovePlayerPacket.Pos(player.getX(), player.getY() + 0.0625D, player.getZ(), false));
-    networkManager.send(
-        new ServerboundMovePlayerPacket.Pos(player.getX(), player.getY(), player.getZ(), false));
-    networkManager.send(
-        new ServerboundMovePlayerPacket.Pos(player.getX(), player.getY() + 0.000011D, player.getZ(), false));
-    networkManager.send(
-        new ServerboundMovePlayerPacket.Pos(player.getX(), player.getY(), player.getZ(), false));
+    // The server crits only while it thinks we are airborne with fallDistance > 0. Each hop down
+    // adds to its fall distance, which an upward move never resets, so this works from the ground
+    // and in the air alike, including on the way up of a jump where vanilla wouldn't crit.
+    sendAirborne(networkManager, player, 0.0625D);
+    sendAirborne(networkManager, player, 0.D);
+    sendAirborne(networkManager, player, 0.000011D);
+    sendAirborne(networkManager, player, 0.D);
+  }
+
+  /**
+   * Ignored so NoFall leaves the airborne flag alone, otherwise mid-fall it would rewrite these to
+   * grounded and the server would reset the very fall distance the crit needs
+   */
+  private static void sendAirborne(Connection networkManager, LocalPlayer player, double dy) {
+    ServerboundMovePlayerPacket packet =
+        new ServerboundMovePlayerPacket.Pos(player.getX(), player.getY() + dy, player.getZ(), false);
+    PacketHelper.ignore(packet);
+    networkManager.send(packet);
   }
 
   @SubscribeEvent
