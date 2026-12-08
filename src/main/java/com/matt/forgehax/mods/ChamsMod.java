@@ -46,12 +46,22 @@ public class ChamsMod extends ToggleMod {
   }
 
   public boolean shouldDraw(EntityLivingBase entity) {
-    return !entity.equals(MC.player)
-        && !entity.isDead
-        && ((mobs_hostile.get() && EntityUtils.isHostileMob(entity))
-        || // check this first
-        (players.get() && EntityUtils.isPlayer(entity))
-        || (mobs_friendly.get() && EntityUtils.isFriendlyMob(entity)));
+    if (entity.equals(MC.player) || entity.isDead) {
+      return false;
+    }
+    // same classification as Targets/ESP, so modded mobs (Lycanites) land where they belong
+    switch (EntityUtils.getRelationship(entity)) {
+      case PLAYER:
+        return players.get();
+      case HOSTILE:
+        return mobs_hostile.get();
+      case NEUTRAL:
+      case FRIENDLY:
+        return mobs_friendly.get();
+      case INVALID:
+      default:
+        return false;
+    }
   }
 
   @SubscribeEvent

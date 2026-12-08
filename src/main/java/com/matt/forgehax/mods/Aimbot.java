@@ -13,11 +13,22 @@ import com.matt.forgehax.util.mod.Category;
 import com.matt.forgehax.util.mod.ToggleMod;
 import com.matt.forgehax.util.mod.loader.RegisterMod;
 import com.matt.forgehax.util.projectile.Projectile;
+import com.matt.forgehax.events.RenderEvent;
+import com.matt.forgehax.util.color.Colors;
+import com.matt.forgehax.util.tesselation.GeometryMasks;
+import com.matt.forgehax.util.tesselation.GeometryTessellator;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.IItemPropertyGetter;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
@@ -51,10 +62,17 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
    */
   private static final int PREDICTION_FALL_TICKS = 20;
 
+  private static final ResourceLocation PULL = new ResourceLocation("pull");
+
   private static Entity target = null;
 
   private Entity velocityTarget = null;
   private Vec3d smoothedVelocity = Vec3d.ZERO;
+  /**
+   * Indicator state, written on the movement update and read on render
+   */
+  private boolean projectileAiming = false;
+  private boolean projectileReady = false;
   private final Setting<Boolean> silent =
       getCommandStub()
           .builders()
@@ -139,6 +157,16 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
           .min(0.D)
           .max(1.D)
           .build();
+  private final Setting<Boolean> projectileIndicator =
+      getCommandStub()
+          .builders()
+          .<Boolean>newSettingBuilder()
+          .name("proj-indicator")
+          .description(
+              "Outline the projectile target, yellow while aiming, green once a launch solution "
+                  + "(with lead, if proj-predict is on) exists and the shot is fully charged")
+          .defaultTo(false)
+          .build();
   private final Setting<Selector> selector =
       getCommandStub()
           .builders()
@@ -199,6 +227,8 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
       found = findTarget(world, eyes, look, angles);
     }
     target = found;
+    projectileAiming = false;
+    projectileReady = false;
 
     if (found == null) {
       return;
@@ -225,10 +255,64 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
     target = null;
     velocityTarget = null;
     smoothedVelocity = Vec3d.ZERO;
+    projectileAiming = false;
+    projectileReady = false;
   }
 
+  /**
+   * The item being drawn decides, whichever hand it is in. Before that, main hand first like
+   * vanilla's use order.
+   */
   private Projectile getHeldProjectile() {
-    return Projectile.getProjectileByItemStack(getLocalPlayer().getHeldItem(EnumHand.MAIN_HAND));
+    final EntityPlayerSP player = getLocalPlayer();
+    if (player.isHandActive()) {
+      return Projectile.getProjectileByItemStack(player.getActiveItemStack());
+    }
+    Projectile main = Projectile.getProjectileByItemStack(player.getHeldItem(EnumHand.MAIN_HAND));
+    return main.isNull()
+           ? Projectile.getProjectileByItemStack(player.getHeldItem(EnumHand.OFF_HAND))
+           : main;
+  }
+
+  /**
+   * A bow fires at full force only once fully drawn, throwables are always ready. The bow's own
+   * "pull" model property is used when it reports one, since modded bows override it to match
+   * their draw time; vanilla's getter reads 0 for any item that isn't Items.BOW, so that falls
+   * back to the vanilla 20 tick draw.
+   */
+  private boolean isFullyCharged(EntityPlayerSP player, Projectile projectile) {
+    if (projectile != Projectile.BOW) {
+      return true;
+    }
+    if (!player.isHandActive()) {
+      return false;
+    }
+    ItemStack stack = player.getActiveItemStack();
+    IItemPropertyGetter pull = stack.getItem().getPropertyGetter(PULL);
+    float drawn = pull == null ? 0.F : pull.apply(stack, getWorld(), player);
+    return drawn > 0.F
+           ? drawn >= 1.F
+           : projectile.getForce(player.getItemInUseMaxCount()) >= projectile.getMaxForce();
+  }
+
+  @SubscribeEvent
+  public void onRender(RenderEvent event) {
+    final Entity tar = target;
+    if (!projectileIndicator.get() || !projectileAiming || tar == null) {
+      return;
+    }
+    Vec3d pos = EntityUtils.getInterpolatedPos(tar, event.getPartialTicks());
+    AxisAlignedBB bb =
+        tar.getEntityBoundingBox()
+            .offset(pos.x - tar.posX, pos.y - tar.posY, pos.z - tar.posZ)
+            .grow(0.1D);
+    event.getBuffer().begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+    GeometryTessellator.drawLines(
+        event.getBuffer(),
+        bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ,
+        GeometryMasks.Line.ALL,
+        (projectileReady ? Colors.GREEN : Colors.YELLOW).toBuffer());
+    event.getTessellator().draw();
   }
 
   /**
@@ -337,8 +421,10 @@ public class Aimbot extends ToggleMod implements PositionRotationManager.Movemen
 
     Projectile.LaunchSolution solution = solveWithLead(projectile, shootPos, inherited, force, tar);
 
+    projectileAiming = true;
     if (solution != null) {
       state.setViewAngles(solution.getAngle(), silent.get());
+      projectileReady = isFullyCharged(player, projectile);
     }
   }
 

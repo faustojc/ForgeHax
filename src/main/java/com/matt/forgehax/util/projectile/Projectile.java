@@ -8,6 +8,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.RayTraceResult;
@@ -220,6 +221,13 @@ public enum Projectile implements IProjectile {
   }
 
   public static Projectile getProjectileByItem(Item item) {
+    // modded bows (Spartan longbows, Ice and Fire, SwitchBow...) subclass ItemBow and fire an
+    // EntityArrow the same way.
+    // ponytail: they are solved with vanilla draw speed and arrow velocity, read each bow's own
+    // values if one turns out to fire noticeably faster or slower.
+    if (item instanceof ItemBow) {
+      return BOW;
+    }
     if (item != null) {
       for (Projectile p : values()) {
         if (p.getItem() != null && p.getItem().equals(item)) {
